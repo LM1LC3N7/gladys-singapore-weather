@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-20
+
 ### Added
 
 - Weather provider for Singapore from the NEA open data (data.gov.sg API
@@ -44,3 +46,6 @@ the notes of the version's GitHub Release.
   status, also after "key refused" and "key invalid"; the widget caption
   links to the licence; trademark notice names the holders read in the NEA
   and data.gov.sg terms.
+
+[Unreleased]: https://github.com/LM1LC3N7/gladys-singapore-weather/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/LM1LC3N7/gladys-singapore-weather/releases/tag/v0.1.1

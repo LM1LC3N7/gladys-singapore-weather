@@ -1,6 +1,6 @@
 {
   "name": "gladys-singapore-weather",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Singapore weather provider for Gladys Assistant from the NEA open data (data.gov.sg): temperature, forecasts, PSI, PM2.5, UV index, heat stress.",
   "type": "module",
