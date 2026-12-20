@@ -1,177 +1,98 @@
 {
   "manifest_version": 1,
-  "type": "device",
-  "name": "Demo Devices Template",
+  "type": "weather",
+  "name": "Singapore – Weather",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Singapore weather from government open data: temperature, forecasts, PSI, PM2.5, UV, heat stress.",
+    "fr": "Météo de Singapour (données ouvertes publiques) : température, prévisions, PSI, PM2.5, UV, chaleur."
   },
-  "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
-  "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "version": "0.1.0",
+  "docker_image": "ghcr.io/lm1lc3n7/gladys-singapore-weather:0.1.0",
+  "gladys_version": ">=5.3.0",
+  "cover_image": "https://raw.githubusercontent.com/LM1LC3N7/gladys-singapore-weather/main/cover.png",
+  "categories": ["environment"],
+  "countries": ["SG"],
+  "transports": ["cloud"],
+  "location": true,
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": { "en": "Singapore weather", "fr": "Météo de Singapour" },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Weather, air quality, UV and heat stress from the NEA datasets on data.gov.sg. No account needed. Contains information from the NEA datasets accessed from data.gov.sg, made available under the terms of the Singapore Open Data Licence version 1.0. Unofficial integration, not affiliated with nor endorsed by NEA or GovTech.",
+        "fr": "Météo, qualité de l’air, UV et stress thermique des jeux de données de la NEA sur data.gov.sg. Aucun compte requis. Contient des informations des jeux de données de la NEA obtenues sur data.gov.sg, mises à disposition selon les termes de la Singapore Open Data Licence version 1.0. Intégration non officielle, non affiliée à la NEA ni à GovTech et non approuvée par elles."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://data.gov.sg/open-data-licence",
+          "label": { "en": "Singapore Open Data Licence", "fr": "Singapore Open Data Licence" }
+        },
+        {
+          "url": "https://guide.data.gov.sg/developer-guide/api-overview",
+          "label": { "en": "Get a free API key", "fr": "Obtenir une clé d’API gratuite" }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
+      "key": "api_key",
+      "type": "secret",
+      "label": { "en": "API key (optional)", "fr": "Clé d’API (facultative)" },
       "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+        "en": "Optional: the integration works without it. A free data.gov.sg key gives a higher rate limit. Kept by Gladys in its database, never shown again, sent only to data.gov.sg.",
+        "fr": "Facultative : l’intégration fonctionne sans. Une clé gratuite data.gov.sg donne un débit plus élevé. Gardée par Gladys dans sa base, jamais réaffichée, envoyée seulement à data.gov.sg."
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "required": false
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
+      "key": "air_quality_alerts",
+      "type": "boolean",
+      "label": { "en": "Unhealthy air alerts (PSI)", "fr": "Alertes d’air mauvais (PSI)" },
       "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+        "en": "A weather alert when the 24-hour PSI of your region exceeds 100 (unhealthy).",
+        "fr": "Une alerte météo quand le PSI sur 24 h de votre région dépasse 100 (mauvais pour la santé)."
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
+      "default": true
     },
     {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
-      "required": false,
-      "default": "celsius",
-      "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
-      ]
-    },
-    {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "key": "heat_alerts",
+      "type": "boolean",
+      "label": { "en": "Heat stress alerts (WBGT)", "fr": "Alertes de stress thermique (WBGT)" },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "A weather alert when the heat stress at the nearest station is high (WBGT of 33 °C or more).",
+        "fr": "Une alerte météo quand le stress thermique à la station la plus proche est élevé (WBGT de 33 °C ou plus)."
       },
-      "required": false,
-      "default": 300,
-      "min": 60,
-      "max": 3600
+      "default": true
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
-    }
-  ],
-  "scene_triggers": [
-    {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
-      "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
-      },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
-        },
-        {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
-          "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
-          ]
-        }
-      ],
-      "variables": [
-        {
-          "key": "target",
-          "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
-        }
-      ]
-    }
-  ],
-  "scene_actions": [
-    {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
-      },
-      "timeout_seconds": 15,
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ],
-      "outputs": [
-        {
-          "key": "signalled",
-          "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
-        }
-      ]
+      "key": "test_sources",
+      "label": { "en": "Test the data sources", "fr": "Tester les sources de données" },
+      "timeout_seconds": 15
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
+      "key": "air_quality",
+      "label": { "en": "Air, UV and heat", "fr": "Air, UV et chaleur" },
       "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+        "en": "PSI, PM2.5, UV index, heat stress and recent rain near your house.",
+        "fr": "PSI, PM2.5, indice UV, stress thermique et pluie récente près de votre maison."
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "icon": "wind",
+      "settings": [
+        {
+          "key": "house",
+          "type": "string",
+          "label": { "en": "House", "fr": "Maison" },
+          "description": {
+            "en": "Name of the house in Gladys. Empty: the first located house in Singapore.",
+            "fr": "Nom de la maison dans Gladys. Vide : la première maison localisée à Singapour."
+          },
+          "placeholder": { "en": "e.g. Home", "fr": "ex. Maison" }
+        }
+      ]
     }
   ]
 }

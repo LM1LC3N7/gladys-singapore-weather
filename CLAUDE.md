@@ -1,84 +1,54 @@
 # CLAUDE.md
 
-Project rules for coding assistants (Claude Code reads this file) and for human
-contributors.
+Project rules for coding assistants and human contributors.
 
 ## What this is
 
-A Gladys Assistant **external integration**: a Node.js service (Node 22+, ESM,
-no build step) that runs in its own sandboxed Docker container and talks to
-Gladys through
-[`@gladysassistant/integration-sdk`](https://github.com/GladysAssistant/integration-sdk-js),
-its only runtime dependency. It started from the official JavaScript template.
+A Gladys Assistant **external integration** of type `weather` (Node 22+,
+ESM, no build step, `@gladysassistant/integration-sdk` 0.16): a weather
+provider for Singapore from the NEA datasets on data.gov.sg (API v2,
+real-time). No device. One widget (`air_quality`), one button
+(`test_sources`), alerts in the pivot for the core's weather-alert trigger.
 
 ## Commands
 
 ```bash
 npm install
-npm test                                  # node --test, the built-in runner
-node --test test/devices.test.js          # one file
-node --test --test-name-pattern "plug"    # tests whose name matches
-npm run lint                              # ESLint
-npm run format:check                      # Prettier, as the CI runs it
-npm run format                            # Prettier, fix in place
-npx github:GladysAssistant/integration-store .   # store admission checks
+npm test                    # node --test --test-timeout=60000 (no network)
+npm run lint && npm run format:check
+npm run audit               # npm audit --omit=dev
+npm run cover               # cover.png
+node scripts/mutants.mjs    # mutants of scripts/mutants.json, one at a time
 ```
-
-The CI (`.github/workflows/ci.yml`) runs `format:check`, `lint` and `test` on
-Node 22 and 24, and builds the Docker image: run the three commands before
-pushing.
 
 ## Architecture
 
 ```
-index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
-src/scenes.js                     scene action handlers (manifest `scene_actions`)
-src/widgets.js                    dashboard widget handlers (manifest `widgets`)
-src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
-gladys-assistant-integration.json manifest: name, config_schema, actions, image...
-docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
-test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
-.github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
+index.js          SDK wiring only (real clocks, /data store)
+src/app.js        handlers, status, getConfig retries, /data load and re-read
+src/refresher.js  the one loop asking data.gov.sg: rhythm, gap, pauses, key
+src/http.js       fetch with timeout, bounded body, User-Agent, x-api-key
+src/sources.js    answers -> records (strict, bounded, also used on /data)
+src/snapshot.js   records + house -> snapshot (nearest station/area/region)
+src/pivot.js      snapshot -> pivot weather (units, language, alerts)
+src/widgets.js    "Air, UV and heat" widget
+src/keyGuard.js   refused API key (memory value, 2 x 8-bit fingerprints)
+src/store.js      /data/state.json (atomic, bounded, unreadable != empty)
+src/levels.js     PSI, PM2.5, UV bands; src/conditions.js NEA texts -> pivot
+test/kit/clock.mjs  virtual and real clocks (from gladys-testkit)
 ```
 
 ## Rules
 
-- **External ids are forever.** Build them with
-  `gladys.externalIds(type, platformId)`, `platformId` being the unique id the
-  platform gives the device (serial, cloud id, MAC), never a label. Gladys keys
-  devices, their history, scenes and dashboards on them: changing one creates a
-  new device and orphans the old one. The same goes for every key users store:
-  manifest `config_schema`, `actions`, widget and scene keys, feature keys.
-- **Every feature carries `name`, `min`, `max`, `read_only` and
-  `has_feedback`**, even where they mean nothing: Gladys stores them NOT NULL.
-  `min`/`max` are `0`/`1` for a binary feature, the real range for a numeric
-  one, `0`/`0` for a feature without a range (text, image...). A missing one
-  can pass the publication on a core that does not check it, then fail when
-  the user clicks "Add" (HTTP 422 `t_device_feature.min cannot be null`). The
-  SDK's fake Gladys refuses it on publication, and `test/devices.test.js`
-  checks them.
-- **The container rootfs is read-only.** Write only under `/data`, the one
-  writable volume. Never log tokens, passwords or API keys.
-- **Versions belong to the Release workflow** (Actions → Release). Never edit
-  `version` in `package.json` or in the manifest, nor the `docker_image` tag,
-  by hand — except on the README's hand-pushed tag path, which bumps all three
-  together before tagging. `test/manifest.test.js` checks they agree.
-- **Changelog.** Every user-visible change adds a line under `## [Unreleased]`
-  in `CHANGELOG.md` (`### Added`, `Changed`, `Fixed`, `Removed`, `Security`).
-  Never write a version heading: the Release workflow moves the section, and it
-  becomes the notes of the GitHub Release.
-- **Manifest.** Texts are multi-language objects `{ "en": ..., "fr": ... }`:
-  `label`, `description` and `placeholder` alike, never a plain string. The
-  catalog `description` holds 10 to 100 characters per language. A field the
-  older cores do not know needs a higher `gladys_version` minimum
-  (`categories`: 4.86.0; `widgets`, `scene_triggers`, `scene_actions`,
-  `type: "provider"`: 5.1.0). `test/manifest.test.js` ties the manifest to the
-  code (defaults, action, scene and widget handlers): change both sides
-  together.
-- **User-facing text** is bilingual (English and French): action messages,
-  manifest texts, and `docs/en.md` / `docs/fr.md`, kept in sync.
-- **Style.** Prettier formats, ESLint catches mistakes. Comments explain why,
-  in English. Tests never touch the network.
+- **Never ask a source more often than it publishes**, never twice within
+  5 min, restarts included; one call in flight; 2 s apart without key.
+- **Unknown stays unknown**: stale, empty, HTML, unknown unit -> no value,
+  never 0, never the last value as current.
+- **The API key is a secret**: never in logs, status, /data, errors.
+- **No brand as a display name** (manifest name, descriptions, labels): the
+  brand stays in the attribution. Keep the attribution of the Singapore Open
+  Data Licence in the config section, the OK status and the widget caption.
+- **Keys are forever**: config, action and widget keys, alert event texts.
+- **Versions belong to the Release workflow**; changelog under
+  `## [Unreleased]`.
+- Decisions are in TODO.md "Decisions".

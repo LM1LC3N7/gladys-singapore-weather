@@ -1,0 +1,122 @@
+[
+  {
+    "name": "a 429 does not pause",
+    "file": "src/refresher.js",
+    "from": "if (status === 429) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "Retry-After ignored",
+    "file": "src/refresher.js",
+    "from": "clamp(Math.max(growing, asked ?? 0), base, PAUSE_MAX)",
+    "to": "clamp(growing, base, PAUSE_MAX)"
+  },
+  {
+    "name": "no 6 h cap",
+    "file": "src/refresher.js",
+    "from": "clamp(Math.max(growing, asked ?? 0), base, PAUSE_MAX)",
+    "to": "Math.max(growing, asked ?? 0)"
+  },
+  {
+    "name": "the 5-min floor ignored after a success",
+    "file": "src/refresher.js",
+    "from": "clamp(def.period - age + GRACE, FLOOR, def.period + GRACE)",
+    "to": "clamp(def.period - age + GRACE, 0, def.period + GRACE)"
+  },
+  {
+    "name": "no gap between two calls",
+    "file": "src/refresher.js",
+    "from": "this.lastCallMono + this.gap() - mono,",
+    "to": "0,"
+  },
+  {
+    "name": "a refused key sent again",
+    "file": "src/refresher.js",
+    "from": "return key && !this.guard.isRefused(key) ? key : null;",
+    "to": "return key || null;"
+  },
+  {
+    "name": "a new key with coinciding fingerprints not tried",
+    "file": "src/keyGuard.js",
+    "from": "if (this.refusedValue !== undefined) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "saving the same key lifts the refusal",
+    "file": "src/refresher.js",
+    "from": "if (config.apiKey !== previous && config.apiKey) {",
+    "to": "if (config.apiKey) {"
+  },
+  {
+    "name": "a future call time trusted",
+    "file": "src/refresher.js",
+    "from": "? (entry.attemptAt > wall ? wall : entry.attemptAt) + FLOOR",
+    "to": "? entry.attemptAt + FLOOR"
+  },
+  {
+    "name": "stale values used",
+    "file": "src/snapshot.js",
+    "from": "return age <= SOURCES[name].maxAge && age >= -SOURCES[name].maxAge;",
+    "to": "return true;"
+  },
+  {
+    "name": "values from the future used",
+    "file": "src/snapshot.js",
+    "from": "return age <= SOURCES[name].maxAge && age >= -SOURCES[name].maxAge;",
+    "to": "return age <= SOURCES[name].maxAge;"
+  },
+  {
+    "name": "an unreadable /data written over",
+    "file": "src/store.js",
+    "from": "if (!writable || closed) {",
+    "to": "if (closed) {"
+  },
+  {
+    "name": "call time not saved before the call",
+    "file": "src/refresher.js",
+    "from": "s.attemptWall = this.now();",
+    "to": "s.attemptWall = undefined;"
+  },
+  {
+    "name": "body not bounded while read",
+    "file": "src/http.js",
+    "from": "if (size > maxBytes) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "envelope code not checked",
+    "file": "src/sources.js",
+    "from": "body.code !== 0 ||",
+    "to": ""
+  },
+  {
+    "name": "PSI 100 alerts",
+    "file": "src/levels.js",
+    "from": "psi <= 100) {",
+    "to": "psi < 100) {"
+  },
+  {
+    "name": "5xx pauses the whole API",
+    "file": "src/refresher.js",
+    "from": "return { ok: false, retryAfterMs, reason: `HTTP ${status}` };",
+    "to": "return { ok: false, limited: true, retryAfterMs, reason: `HTTP ${status}` };"
+  },
+  {
+    "name": "no distance limit",
+    "file": "src/geo.js",
+    "from": "let bestDistance = MAX_DISTANCE_KM;",
+    "to": "let bestDistance = Infinity;"
+  },
+  {
+    "name": "control characters accepted in the key",
+    "file": "src/config.js",
+    "from": "!/^[\\x21-\\x7e]+$/.test(key)",
+    "to": "false"
+  },
+  {
+    "name": "empty string read as 0",
+    "file": "src/sources.js",
+    "from": "if (typeof value === 'string' && /^-?\\d+(\\.\\d+)?$/.test(value.trim())) {",
+    "to": "if (typeof value === 'string') {"
+  }
+]
