@@ -6,7 +6,6 @@
 // -----------------------------------------------------------------------------
 
 import {
-  ATTRIBUTION,
   FIRST_ROUND_WAIT,
   MINUTE,
   OUTAGE_FAILURES,
@@ -15,6 +14,8 @@ import {
   SOURCES,
   SOURCE_NAMES,
   STATE_RETRY,
+  attribution,
+  sgtDate,
 } from './constants.js';
 import { normalizeConfig } from './config.js';
 import { isInSingapore } from './geo.js';
@@ -125,6 +126,11 @@ export function createApp({ gladys, fetchImpl, clock, store, logger }) {
     let connected;
     let message;
     const health = refresher.health();
+    // The licence notice, dated with the last data read (or today): shown
+    // whenever the data is shown (connected), sent again when the date moves.
+    const date = sgtDate(refresher.lastSuccessWall ?? now());
+    const notice = attribution(date);
+    const withNotice = (text) => ({ en: `${text.en} ${notice.en}`, fr: `${text.fr} ${notice.fr}` });
     if (override) {
       ({ key, connected, message } = override);
     } else if (health.paused) {
@@ -145,23 +151,23 @@ export function createApp({ gladys, fetchImpl, clock, store, logger }) {
         fr: 'data.gov.sg ne répond pas ou n’envoie pas de température récente : la météo est inconnue. Voir les logs.',
       };
     } else if (health.keyRefused) {
-      key = 'key-refused';
+      key = `key-refused:${date}`;
       connected = true;
-      message = {
+      message = withNotice({
         en: 'data.gov.sg refused the API key: running without it (lower rate limit). Change the key, or press "Test" to try it once more.',
         fr: 'data.gov.sg a refusé la clé d’API : fonctionnement sans clé (débit réduit). Changez la clé, ou appuyez sur « Tester » pour la réessayer une fois.',
-      };
+      });
     } else if (config.apiKeyInvalid) {
-      key = 'key-invalid';
+      key = `key-invalid:${date}`;
       connected = true;
-      message = {
+      message = withNotice({
         en: 'The API key holds spaces or invalid characters: it is ignored, running without a key.',
         fr: 'La clé d’API contient des espaces ou des caractères invalides : elle est ignorée, fonctionnement sans clé.',
-      };
+      });
     } else {
-      key = 'ok';
+      key = `ok:${date}`;
       connected = true;
-      message = ATTRIBUTION;
+      message = notice;
     }
     if (key === lastStatus) {
       return;

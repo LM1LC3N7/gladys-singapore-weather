@@ -23,3 +23,24 @@ the notes of the version's GitHub Release.
   without it.
 - Each source asked at its own rhythm (never sooner than 5 min, restarts
   included), one call at a time, 429 and 5xx pauses, state kept in `/data`.
+
+### Fixed
+
+- A refused API key is no longer sent again after a restart (the
+  fingerprints in `/data` now judge the key of the first configuration).
+- A 401/403 on one route only, or on a key another route accepts, no longer
+  sets the key aside: that route alone is asked without it, the key tried
+  there again after 5 min doubling up to 1 h.
+- After a restart with stale answers in `/data`, the weather request waits
+  for the first calls instead of failing at once.
+- When `/data` cannot be written, a start waits 5 min before its first
+  calls: restarts never ask faster than the floor.
+- Answers larger than 64 KB are not kept in `/data` (the state file stays
+  under its bound).
+- A value dated more than 2 minutes ahead of the server clock is unknown.
+- An unknown heat stress category keeps the station, its level read from
+  the WBGT.
+- Attribution: the licence's exact notice with the access date in the
+  status, also after "key refused" and "key invalid"; the widget caption
+  links to the licence; trademark notice names the holders read in the NEA
+  and data.gov.sg terms.

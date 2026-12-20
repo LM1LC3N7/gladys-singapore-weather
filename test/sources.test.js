@@ -60,6 +60,21 @@ test('wind speed in knots becomes m/s; an unknown unit is a failure', () => {
     () => parseSource('temperature', stationBody({ at: AT, unit: 'deg F' }).data),
     ParseError,
   );
+  // Rainfall in mm only: an inch or an unknown unit is a failure, never mm.
+  assert.equal(
+    parseSource(
+      'rainfall',
+      stationBody({ at: AT, values: { S109: 1.2 }, unit: 'mm' }).data,
+    ).values.get('S109'),
+    1.2,
+  );
+  for (const unit of ['inch', 'in', '']) {
+    assert.throws(
+      () => parseSource('rainfall', stationBody({ at: AT, values: { S109: 1.2 }, unit }).data),
+      ParseError,
+      unit,
+    );
+  }
 });
 
 test('a station outside Singapore or with a bad id is ignored; no station is a failure', () => {
@@ -119,9 +134,20 @@ test('24-hour forecast, four-day outlook, PSI, UV and heat stress parse', () => 
     heat.stations.map((s) => [s.level, s.wbgt]),
     [['high', 33.4]],
   );
-  assert.throws(
-    () => parseSource('heat', heatBody({ at: AT, level: 'Scorching' }).data),
-    ParseError,
+  // An unknown category keeps the station, its level from the WBGT (NEA:
+  // 33 or more high, 31 to 33 moderate): never dropped in silence.
+  const unknownHigh = parseSource(
+    'heat',
+    heatBody({ at: AT, level: 'Very High', wbgt: '34.1' }).data,
+  );
+  assert.deepEqual(
+    unknownHigh.stations.map((s) => [s.level, s.wbgt]),
+    [['high', 34.1]],
+  );
+  assert.equal(
+    parseSource('heat', heatBody({ at: AT, level: 'Scorching', wbgt: '31.5' }).data).stations[0]
+      .level,
+    'moderate',
   );
   assert.throws(() => parseSource('heat', heatBody({ at: AT, wbgt: '' }).data), ParseError);
 });

@@ -56,9 +56,10 @@ test('status: attribution when fine; down after 3 failures in a row', async (t) 
   t.after(() => ctx.app.stop());
   await connected(ctx);
   assert.equal(ctx.gladys.fake.connectionStatus.connected, true);
-  assert.match(
+  // The licence's own notice, dated (Singapore date of the data read).
+  assert.equal(
     ctx.gladys.fake.connectionStatus.message.en,
-    /Singapore Open Data Licence version 1\.0/,
+    'Contains information from the NEA weather and air quality datasets accessed on 2026-01-05 from data.gov.sg which is made available under the terms of the Singapore Open Data Licence version 1.0 https://data.gov.sg/open-data-licence',
   );
   for (const path of Object.keys(ctx.fetchImpl.routes)) {
     ctx.fetchImpl.routes[path] = { raw: '<html>error</html>', status: 200 };
@@ -162,7 +163,14 @@ test('the Test button gives a refused key one more try', async (t) => {
       refuse && req.headers['x-api-key'] ? { status: 403, body: {} } : live(req);
   }
   await connected(ctx);
-  assert.equal(ctx.fetchImpl.calls.filter((c) => c.headers['x-api-key']).length, 1);
+  // Both primary routes refused it: set aside.
+  assert.equal(ctx.fetchImpl.calls.filter((c) => c.headers['x-api-key']).length, 2);
+  // The status still carries the licence notice (the data is shown).
+  assert.match(ctx.gladys.fake.connectionStatus.message.en, /refused the API key/);
+  assert.match(
+    ctx.gladys.fake.connectionStatus.message.en,
+    /accessed on 2026-01-05 from data\.gov\.sg .*Open Data Licence version 1\.0/,
+  );
   refuse = false;
   const ack = await ctx.gladys.fake.action('test_sources', {});
   assert.match(JSON.stringify(ack.data), /tried once more/);
@@ -177,6 +185,7 @@ test('an API key with a line break is ignored, never sent; the status says so', 
   await connected(ctx);
   assert.ok(ctx.fetchImpl.calls.every((c) => c.headers['x-api-key'] === undefined));
   assert.match(ctx.gladys.fake.connectionStatus.message.en, /invalid characters/);
+  assert.match(ctx.gladys.fake.connectionStatus.message.fr, /Singapore Open Data Licence/);
   assert.ok(!JSON.stringify(ctx.gladys.fake.connectionStatuses).includes('Evil'));
 });
 

@@ -16,8 +16,8 @@ import { buildSnapshot } from './snapshot.js';
 export const AIR_QUALITY_WIDGET = 'air_quality';
 
 export const WIDGET_CAPTION = {
-  en: 'Data: NEA via data.gov.sg, Singapore Open Data Licence v1.0',
-  fr: 'Données : NEA via data.gov.sg, Singapore Open Data Licence v1.0',
+  en: 'Data: NEA, data.gov.sg. Open Data Licence 1.0: data.gov.sg/open-data-licence',
+  fr: 'Source : NEA, data.gov.sg. Open Data Licence 1.0 : data.gov.sg/open-data-licence',
 };
 
 const UNKNOWN = { en: 'Unknown', fr: 'Inconnu' };

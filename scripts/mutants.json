@@ -44,7 +44,7 @@
   {
     "name": "saving the same key lifts the refusal",
     "file": "src/refresher.js",
-    "from": "if (config.apiKey !== previous && config.apiKey) {",
+    "from": "if (!first && config.apiKey !== previous && config.apiKey) {",
     "to": "if (config.apiKey) {"
   },
   {
@@ -56,13 +56,13 @@
   {
     "name": "stale values used",
     "file": "src/snapshot.js",
-    "from": "return age <= SOURCES[name].maxAge && age >= -SOURCES[name].maxAge;",
+    "from": "return age <= SOURCES[name].maxAge && age >= -CLOCK_SKEW;",
     "to": "return true;"
   },
   {
     "name": "values from the future used",
     "file": "src/snapshot.js",
-    "from": "return age <= SOURCES[name].maxAge && age >= -SOURCES[name].maxAge;",
+    "from": "return age <= SOURCES[name].maxAge && age >= -CLOCK_SKEW;",
     "to": "return age <= SOURCES[name].maxAge;"
   },
   {
@@ -118,5 +118,89 @@
     "file": "src/sources.js",
     "from": "if (typeof value === 'string' && /^-?\\d+(\\.\\d+)?$/.test(value.trim())) {",
     "to": "if (typeof value === 'string') {"
+  },
+  {
+    "name": "a restart clears the refusal (first config taken for a new key)",
+    "file": "src/refresher.js",
+    "from": "const first = !this.configured;",
+    "to": "const first = false;"
+  },
+  {
+    "name": "a 401/403 on any route sets the key aside",
+    "file": "src/refresher.js",
+    "from": "if (!trial.accepted && KEY_PRIMARY_SOURCES.every((n) => trial.refusedBy.has(n))) {",
+    "to": "if (true) {"
+  },
+  {
+    "name": "a key accepted elsewhere still set aside by the primary routes",
+    "file": "src/refresher.js",
+    "from": "if (!trial.accepted && KEY_PRIMARY_SOURCES.every(",
+    "to": "if (KEY_PRIMARY_SOURCES.every("
+  },
+  {
+    "name": "a route that refused the key keeps sending it",
+    "file": "src/refresher.js",
+    "from": "return key && !(off?.key === key && mono < off.untilMono) ? key : null;",
+    "to": "return key;"
+  },
+  {
+    "name": "a refused route never tries the key again",
+    "file": "src/refresher.js",
+    "from": "return key && !(off?.key === key && mono < off.untilMono) ? key : null;",
+    "to": "return key && !(off?.key === key) ? key : null;"
+  },
+  {
+    "name": "a stale answer in /data skips the first round",
+    "file": "src/refresher.js",
+    "from": "if (age <= SOURCES[name].maxAge && age >= -CLOCK_SKEW) {",
+    "to": "if (true) {"
+  },
+  {
+    "name": "a failed first save does not hold the calls",
+    "file": "src/refresher.js",
+    "from": "if (firstSave && saved === false && this.store) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "huge answers kept in /data",
+    "file": "src/refresher.js",
+    "from": "<= STATE_DATA_MAX_BYTES",
+    "to": "<= Infinity"
+  },
+  {
+    "name": "values far ahead of the server clock used",
+    "file": "src/snapshot.js",
+    "from": "age >= -CLOCK_SKEW;",
+    "to": "age >= -SOURCES[name].maxAge;"
+  },
+  {
+    "name": "an unreadable two-hour text not replaced by the 24-hour period",
+    "file": "src/pivot.js",
+    "from": "const condition = nowcast?.weather !== 'unknown' && nowcast ? nowcast : fallback;",
+    "to": "const condition = nowcast ?? fallback;"
+  },
+  {
+    "name": "any rainfall unit read as mm",
+    "file": "src/sources.js",
+    "from": "rainfall: { test: /^mm$/i,",
+    "to": "rainfall: { test: /^.*$/i,"
+  },
+  {
+    "name": "an unknown heat stress category drops the station",
+    "file": "src/sources.js",
+    "from": ") ?? heatLevelOf(wbgt));",
+    "to": "));"
+  },
+  {
+    "name": "no licence notice in the key-refused status",
+    "file": "src/app.js",
+    "from": "key = `key-refused:${date}`;\n      connected = true;\n      message = withNotice({",
+    "to": "key = `key-refused:${date}`;\n      connected = true;\n      message = ((x) => x)({"
+  },
+  {
+    "name": "the status notice without the access date",
+    "file": "src/constants.js",
+    "from": "accessed on ${date} from data.gov.sg",
+    "to": "accessed from data.gov.sg"
   }
 ]

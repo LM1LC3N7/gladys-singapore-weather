@@ -10,15 +10,21 @@ It answers the Gladys weather widget, the chat and the weather-alert scene
 trigger, and adds one dashboard widget.
 
 Unofficial integration: not affiliated with, nor endorsed by, NEA, GovTech or
-the Government of Singapore. NEA, data.gov.sg and their logos are names and
-marks of the Government of Singapore; none is used as a name or a logo here.
+the Government of Singapore. NEA and its logo are or may be trademarks owned
+by, licensed to or controlled by the National Environment Agency (NEA terms of
+use); data.gov.sg and its logo are or may be trademarks owned by, licensed to
+or controlled by the Singapore Government (data.gov.sg terms of use). None is
+used as a name or a logo here.
 
 **Attribution** (Singapore Open Data Licence): contains information from the
 NEA weather and air quality datasets (air temperature, relative humidity,
 wind speed and direction, rainfall, 2-hour, 24-hour and 4-day forecasts, PSI,
-PM2.5, UV index, WBGT) accessed from data.gov.sg, which is made available
-under the terms of the
-[Singapore Open Data Licence version 1.0](https://data.gov.sg/open-data-licence).
+PM2.5, UV index, WBGT) accessed on {date} from data.gov.sg which is made
+available under the terms of the
+[Singapore Open Data Licence version 1.0](https://data.gov.sg/open-data-licence)
+(https://data.gov.sg/open-data-licence). The integration status gives this
+notice with the date of the data shown; the widget caption gives a short form
+with the link to the licence.
 The data are given "as is", without warranty.
 
 ## What you get
@@ -26,7 +32,8 @@ The data are given "as is", without warranty.
 - **Current weather** of your house: temperature, humidity, wind (speed and
   direction) from the **nearest NEA station that has a recent reading**
   (30 km at most), the sky from the **two-hour forecast of the nearest area**
-  (or, outside its period, the 24-hour forecast of your region), the UV index
+  (or, outside its period or when its wording is one this integration cannot
+  read, the 24-hour forecast of your region), the UV index
   of the last hour, sunrise and sunset (computed).
 - **Days**: today (24-hour forecast, 6 am to 6 am) and the four-day outlook:
   minimum and maximum temperature, sky, wind direction and the upper bound of
@@ -60,14 +67,22 @@ The data are given "as is", without warranty.
 Place your house on the map in Gladys: the weather is computed for its
 coordinates. A house outside Singapore gets a clear error.
 
-**The API key is optional**: the integration works without one. If
-data.gov.sg ever answers 401 or 403 to a call that carried your key, the key
-is set aside and the integration goes on **without** it (lower rate limit);
-the status says so. Another key is always tried (after a restart, only fingerprints remain:
-one key in 65,536 passes for the refused one, press the button then). The same key is tried again
-only after pressing "Test the data sources". Only two 8-bit fingerprints of
-a refused key (salted) are kept in `/data`, never the key. A key with spaces
-or control characters is ignored (status message).
+**The API key is optional**: the integration works without one. The key is
+set aside only on a clear refusal: data.gov.sg answers 401 or 403 with your
+key on **both** main routes (air temperature and two-hour forecast) and no
+route has accepted it since it is in the configuration. The integration then
+goes on **without** it (lower rate limit) and the status says so. A 401 or
+403 on one route only, or on a key another route accepts, is not a refusal
+of the key: that route alone is not read, it is asked again without the key,
+and the key is tried on it again after 5 minutes, doubling up to 1 hour.
+
+A key set aside is never sent again by itself, restarts included: only two
+salted 8-bit fingerprints of it are kept in `/data`, never the key, and the
+key in the configuration at a start is judged by them (one key in 65,536
+passes for the refused one: press the button then). A key you enter while
+the integration runs is always tried. The same key is tried again only
+after pressing "Test the data sources". A key with spaces or control
+characters is ignored (status message).
 
 ## How often data.gov.sg is asked
 
@@ -80,7 +95,7 @@ or control characters is ignored (status message).
   after its previous call, restarts included (the call time is written to
   `/data` before the call). Two exceptions, for a call that brought no
   data: after a 429 pause the source that got it goes first, and after a
-  refused key the source is asked again at once without the key. An update that is late is checked again after
+  401/403 with the key the source is asked again at once without it. An update that is late is checked again after
   5 min (stations), 10 min (two-hour), 15 min (hourly) or 1 hour (forecasts).
 - **429** (rate limit): every call pauses, 60 s, then doubling up to 6 hours,
   longer when `Retry-After` asks; kept across restarts. **5xx**, a network
@@ -88,25 +103,38 @@ or control characters is ignored (status message).
   waits (5 min doubling up to 6 hours).
 - The calls stop while Gladys is disconnected; a reconnection asks nothing
   sooner than planned.
+- **`/data` that cannot be written**: the call times never reach the disk,
+  so after a start whose first write fails nothing is asked for 5 minutes
+  (as when `/data` cannot be read): restarts never ask faster than that.
+  Answers larger than 64 KB are not kept in `/data` (the state file stays far
+  under its 1 MB bound).
 
 ## What is unknown, and stays unknown
 
 - A value older than its limit (stations: 20 min; PSI and PM2.5: 3 hours; UV:
   2 hours; heat stress: 1 hour) is unknown: no last value is shown as current.
-  Ages are measured on data.gov.sg's clock (`Date` header).
+  Ages are measured on data.gov.sg's clock (`Date` header). A value dated
+  more than 2 minutes ahead of that clock is unknown too.
+- After a restart, an answer kept in `/data` that is past its limit does not
+  serve the weather: the request waits for the first calls (10 s at most).
 - Without a recent temperature, the weather request fails (the status says
   data.gov.sg sends no recent temperature); Gladys falls back on another
   provider if it has one.
 - An empty answer, an HTML page, an error envelope or an unknown unit is a
   failure of that source, never "no rain" nor 0.
-- A sky NEA describes in words this integration does not know is `unknown`.
+- A two-hour forecast in words this integration does not know gives way to
+  the 24-hour forecast of the region; when neither is readable the sky is
+  `unknown`.
+- A heat stress category the integration does not know is read from the
+  WBGT itself (33 °C or more high, 31 to 33 °C moderate, below low): the
+  station is never dropped.
   Haze ("Hazy", "Slightly Hazy") is shown as fog, the closest icon Gladys has.
 
 ## Status
 
 - Connected, with the attribution: all fine.
 - Connected, "refused the API key" or "invalid characters": running without
-  a key.
+  a key; the attribution follows.
 - Not connected, "paused until …": data.gov.sg asked to slow down (429).
 - Not connected, "does not answer": 3 failed calls in a row, or no recent
   temperature 5 minutes after the start.

@@ -1,9 +1,11 @@
 // -----------------------------------------------------------------------------
 // The refused API key: never sent again by itself, a new key always tried.
 //
-// data.gov.sg answers without a key, so a refused key (401 or 403 on a call
-// that carried it) is dropped and the integration goes on WITHOUT a key at
-// the lower rate limit; the status says so. The refusal is lifted by another
+// data.gov.sg answers without a key, so a refused key (401 or 403 with it on
+// both primary routes, never accepted by any route: see refresher.js) is
+// dropped and the integration goes on WITHOUT a key at the lower rate limit;
+// the status says so. After a restart the first config is judged by the
+// fingerprints below, never taken for a new key. The refusal is lifted by another
 // key in the config, or by the "Test" button (which allows one more try).
 //
 // What is kept: in memory, the refused value itself (a new key is tried even

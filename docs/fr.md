@@ -11,16 +11,22 @@ par data.gov.sg. Il répond au widget météo de Gladys, au chat et au
 déclencheur de scène « alerte météo », et ajoute un widget de tableau de bord.
 
 Intégration non officielle : non affiliée à la NEA, à GovTech ni au
-gouvernement de Singapour, et non approuvée par eux. NEA, data.gov.sg et
-leurs logos sont des noms et marques du gouvernement de Singapour ; aucun
+gouvernement de Singapour, et non approuvée par eux. NEA et son logo sont ou
+peuvent être des marques détenues, concédées ou contrôlées par la National
+Environment Agency (conditions d’utilisation de la NEA) ; data.gov.sg et son
+logo sont ou peuvent être des marques détenues, concédées ou contrôlées par le
+gouvernement de Singapour (conditions d’utilisation de data.gov.sg). Aucun
 n’est utilisé ici comme nom ni comme logo.
 
 **Attribution** (Singapore Open Data Licence) : contient des informations
 des jeux de données météo et qualité de l’air de la NEA (température de
 l’air, humidité relative, vitesse et direction du vent, pluie, prévisions à
-2 h, 24 h et 4 jours, PSI, PM2.5, indice UV, WBGT) obtenues sur data.gov.sg,
-mises à disposition selon les termes de la
-[Singapore Open Data Licence version 1.0](https://data.gov.sg/open-data-licence).
+2 h, 24 h et 4 jours, PSI, PM2.5, indice UV, WBGT) consultés le {date} sur
+data.gov.sg, mises à disposition selon les termes de la
+[Singapore Open Data Licence version 1.0](https://data.gov.sg/open-data-licence)
+(https://data.gov.sg/open-data-licence). Le statut de l’intégration donne
+cette mention avec la date des données affichées ; la légende du widget en
+donne une forme courte avec le lien vers la licence.
 Les données sont fournies « en l’état », sans garantie.
 
 ## Ce que vous obtenez
@@ -28,8 +34,9 @@ Les données sont fournies « en l’état », sans garantie.
 - **Météo actuelle** de votre maison : température, humidité, vent (vitesse
   et direction) de la **station NEA la plus proche qui a une mesure
   récente** (30 km au plus), le ciel de la **prévision à deux heures du
-  secteur le plus proche** (ou, hors de sa période, la prévision 24 h de
-  votre région), l’indice UV de la dernière heure, lever et coucher du soleil
+  secteur le plus proche** (ou, hors de sa période ou quand ses mots ne sont
+  pas lisibles par l’intégration, la prévision 24 h de votre région),
+  l’indice UV de la dernière heure, lever et coucher du soleil
   (calculés).
 - **Jours** : aujourd’hui (prévision 24 h, de 6 h à 6 h) et la tendance à
   quatre jours : températures minimale et maximale, ciel, direction du vent
@@ -65,15 +72,23 @@ Les données sont fournies « en l’état », sans garantie.
 Placez votre maison sur la carte dans Gladys : la météo est calculée pour
 ses coordonnées. Une maison hors de Singapour reçoit une erreur claire.
 
-**La clé d’API est facultative** : l’intégration fonctionne sans. Si
-data.gov.sg répond un jour 401 ou 403 à un appel qui portait votre clé, la
-clé est mise de côté et l’intégration continue **sans** clé (débit réduit) ;
-le statut le dit. Une autre clé est toujours essayée (après un redémarrage, seules les
-empreintes restent : une clé sur 65 536 passe pour la refusée, appuyez
-alors sur le bouton). La même clé n’est
-réessayée qu’après un appui sur « Tester les sources de données ». Seules
-deux empreintes salées de 8 bits d’une clé refusée sont gardées dans
-`/data`, jamais la clé. Une clé avec des espaces ou des caractères de
+**La clé d’API est facultative** : l’intégration fonctionne sans. La clé
+n’est mise de côté que sur un refus net : data.gov.sg répond 401 ou 403 avec
+votre clé sur les **deux** routes principales (température de l’air et
+prévision à deux heures) et aucune route ne l’a acceptée depuis qu’elle est
+dans la configuration. L’intégration continue alors **sans** clé (débit
+réduit) et le statut le dit. Un 401 ou 403 sur une seule route, ou sur une
+clé qu’une autre route accepte, n’est pas un refus de la clé : seule cette
+route n’est pas lue, elle est redemandée sans la clé, et la clé y est
+réessayée après 5 minutes, puis le double jusqu’à 1 heure.
+
+Une clé mise de côté n’est jamais renvoyée toute seule, redémarrages
+compris : seules deux empreintes salées de 8 bits sont gardées dans
+`/data`, jamais la clé, et la clé de la configuration au démarrage est jugée
+sur elles (une clé sur 65 536 passe pour la refusée : appuyez alors sur le
+bouton). Une clé saisie pendant que l’intégration tourne est toujours
+essayée. La même clé n’est réessayée qu’après un appui sur « Tester les
+sources de données ». Une clé avec des espaces ou des caractères de
 contrôle est ignorée (message de statut).
 
 ## À quel rythme data.gov.sg est interrogé
@@ -88,8 +103,8 @@ contrôle est ignorée (message de statut).
   5 minutes** après son appel précédent, redémarrages compris (l’heure de
   l’appel est écrite dans `/data` avant l’appel). Deux exceptions, pour un
   appel qui n’a rien rapporté : après une pause 429, la source qui l’a reçue
-  passe en premier, et après une clé refusée, la source est redemandée tout
-  de suite sans la clé. Une mise à jour en retard
+  passe en premier, et après un 401/403 avec la clé, la source est
+  redemandée tout de suite sans elle. Une mise à jour en retard
   est revérifiée après 5 min (stations), 10 min (deux heures), 15 min
   (horaires) ou 1 h (prévisions).
 - **429** (limite de débit) : tous les appels font une pause, 60 s, puis le
@@ -98,27 +113,41 @@ contrôle est ignorée (message de statut).
   météo : seule cette source attend (5 min, puis le double jusqu’à 6 h).
 - Les appels s’arrêtent quand Gladys est déconnecté ; une reconnexion ne
   demande rien plus tôt que prévu.
+- **`/data` impossible à écrire** : les heures d’appel n’atteignent jamais
+  le disque, donc après un démarrage dont la première écriture échoue rien
+  n’est demandé pendant 5 minutes (comme quand `/data` est illisible) : les
+  redémarrages ne demandent jamais plus vite. Les réponses de plus de 64 Ko
+  ne sont pas gardées dans `/data` (le fichier reste loin de sa borne
+  de 1 Mo).
 
 ## Ce qui est inconnu, et le reste
 
 - Une valeur plus vieille que sa limite (stations : 20 min ; PSI et PM2.5 :
   3 h ; UV : 2 h ; stress thermique : 1 h) est inconnue : aucune dernière
   valeur n’est montrée comme actuelle. Les âges sont mesurés sur l’horloge
-  de data.gov.sg (en-tête `Date`).
+  de data.gov.sg (en-tête `Date`). Une valeur datée de plus de 2 minutes en
+  avance sur cette horloge est inconnue aussi.
+- Après un redémarrage, une réponse gardée dans `/data` qui a dépassé sa
+  limite ne sert pas la météo : la demande attend les premiers appels
+  (10 s au plus).
 - Sans température récente, la demande de météo échoue (le statut dit que
   data.gov.sg n’envoie pas de température récente) ; Gladys passe à un autre
   fournisseur s’il en a un.
 - Une réponse vide, une page HTML, une enveloppe d’erreur ou une unité
   inconnue est un échec de la source, jamais « pas de pluie » ni 0.
-- Un ciel décrit avec des mots que l’intégration ne connaît pas est
-  `unknown`. La brume sèche (« Hazy », « Slightly Hazy ») est montrée comme
+- Une prévision à deux heures dans des mots que l’intégration ne connaît
+  pas cède la place à la prévision 24 h de la région ; quand aucune n’est
+  lisible, le ciel est `unknown`.
+- Une catégorie de stress thermique inconnue est lue sur le WBGT lui-même
+  (33 °C ou plus élevé, 31 à 33 °C modéré, en dessous faible) : la station
+  n’est jamais écartée. La brume sèche (« Hazy », « Slightly Hazy ») est montrée comme
   du brouillard, l’icône la plus proche dont Gladys dispose.
 
 ## Statut
 
 - Connecté, avec l’attribution : tout va bien.
 - Connecté, « a refusé la clé d’API » ou « caractères invalides » :
-  fonctionnement sans clé.
+  fonctionnement sans clé ; l’attribution suit.
 - Non connecté, « en pause jusqu’à … » : data.gov.sg a demandé de ralentir
   (429).
 - Non connecté, « ne répond pas » : 3 appels en échec d’affilée, ou aucune

@@ -6,7 +6,7 @@ import { buildSnapshot } from '../src/snapshot.js';
 import { NoTemperatureError, toPivot } from '../src/pivot.js';
 import { normalizeConfig } from '../src/config.js';
 import { buildAirQualityContent, pickHouse } from '../src/widgets.js';
-import { HOUSE, allBodies } from './helpers/fixtures.js';
+import { HOUSE, allBodies, nowcastBody } from './helpers/fixtures.js';
 import { SOURCES } from '../src/constants.js';
 
 const AT = Date.UTC(2026, 0, 5, 2, 0); // 10:00 in Singapore
@@ -75,6 +75,28 @@ test('a reading past its age is unknown, never the last one seen', () => {
 test('a reading dated far in the future is not fresh either', () => {
   const now = AT - SOURCES.temperature.maxAge - 60_000;
   assert.equal(buildSnapshot(entriesAt(now), HOUSE).temperature, undefined);
+});
+
+test('a reading ahead of the server clock: 2 min of skew read, 15 min unknown', () => {
+  // The source clock ahead by 1 min: still the reading of now.
+  assert.equal(buildSnapshot(entriesAt(AT - 60_000), HOUSE).temperature.value, 27.5);
+  // Dated 15 min ahead (within maxAge): never published as fresh.
+  const snapshot = buildSnapshot(entriesAt(AT - 15 * 60_000), HOUSE);
+  assert.equal(snapshot.temperature, undefined);
+  assert.equal(snapshot.humidity, undefined);
+});
+
+test('a two-hour forecast text we cannot read falls back on the 24-hour period', () => {
+  const now = AT + 60_000;
+  const bodies = allBodies(AT, {
+    'two-hr-forecast': nowcastBody({ at: AT, text: 'Volcanic Ash' }),
+  });
+  const snapshot = buildSnapshot(entriesAt(now, bodies), HOUSE);
+  assert.equal(snapshot.nowcast.text, 'Volcanic Ash');
+  assert.ok(snapshot.day?.periodText, 'the 24-hour period covers now');
+  const w = toPivot(snapshot, HOUSE, { units: 'metric', config, now });
+  // The 24-hour period 06:00-12:00 says "Cloudy".
+  assert.equal(w.weather, 'cloud');
 });
 
 test('the two-hour forecast outside its period falls back on the 24-hour period', () => {
@@ -171,7 +193,13 @@ test('the widget: valid content, unknown values say unknown, attribution caption
   for (const item of empty.components.find((c) => c.type === 'status').items) {
     assert.deepEqual(item.value, { en: 'Unknown', fr: 'Inconnu' });
   }
-  assert.match(JSON.stringify(content), /Singapore Open Data Licence/);
+  const caption = content.components.find((c) => c.variant === 'caption').text;
+  for (const text of Object.values(caption)) {
+    // The licence asks for a link to it; a caption holds 80 characters.
+    assert.match(text, /data\.gov\.sg\/open-data-licence/);
+    assert.match(text, /Open Data Licence 1\.0/);
+    assert.ok(text.length <= 80, text);
+  }
 });
 
 test('widget house: by name, else the first located house in Singapore', () => {

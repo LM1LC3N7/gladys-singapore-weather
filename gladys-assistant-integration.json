@@ -20,8 +20,8 @@
       "type": "section",
       "label": { "en": "Singapore weather", "fr": "Météo de Singapour" },
       "description": {
-        "en": "Weather, air quality, UV and heat stress from the NEA datasets on data.gov.sg. No account needed. Contains information from the NEA datasets accessed from data.gov.sg, made available under the terms of the Singapore Open Data Licence version 1.0. Unofficial integration, not affiliated with nor endorsed by NEA or GovTech.",
-        "fr": "Météo, qualité de l’air, UV et stress thermique des jeux de données de la NEA sur data.gov.sg. Aucun compte requis. Contient des informations des jeux de données de la NEA obtenues sur data.gov.sg, mises à disposition selon les termes de la Singapore Open Data Licence version 1.0. Intégration non officielle, non affiliée à la NEA ni à GovTech et non approuvée par elles."
+        "en": "Weather, air quality, UV and heat stress from the NEA datasets on data.gov.sg. No account needed. Contains information from the NEA datasets accessed on the date shown in the status from data.gov.sg which is made available under the terms of the Singapore Open Data Licence version 1.0 https://data.gov.sg/open-data-licence Unofficial integration, not affiliated with nor endorsed by NEA or GovTech.",
+        "fr": "Météo, qualité de l’air, UV et stress thermique des jeux de données de la NEA sur data.gov.sg. Aucun compte requis. Contient des informations des jeux de données de la NEA consultés à la date donnée par le statut sur data.gov.sg, mises à disposition selon les termes de la Singapore Open Data Licence version 1.0 https://data.gov.sg/open-data-licence Intégration non officielle, non affiliée à la NEA ni à GovTech et non approuvée par elles."
       },
       "links": [
         {

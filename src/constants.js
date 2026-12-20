@@ -115,7 +115,36 @@ export const REGIONS = Object.freeze({
   central: { latitude: 1.35735, longitude: 103.82 },
 });
 
-export const ATTRIBUTION = {
-  en: 'Contains information from the NEA weather and air quality datasets accessed from data.gov.sg, made available under the terms of the Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence).',
-  fr: 'Contient des informations des jeux de données météo et qualité de l’air de la NEA, obtenues sur data.gov.sg, mises à disposition selon les termes de la Singapore Open Data Licence version 1.0 (https://data.gov.sg/open-data-licence).',
-};
+/** Primary routes: the key is set aside only when both refuse it (401/403)
+ * and no route ever accepted it. A refusal elsewhere pauses that route only. */
+export const KEY_PRIMARY_SOURCES = Object.freeze(['temperature', 'nowcast']);
+/** A route that refused a key accepted elsewhere: retried without the key,
+ * its wait doubling from the floor up to this. */
+export const ROUTE_REFUSED_MAX = HOUR;
+
+/** A data time this far ahead of the server time is still read (clock skew);
+ * further ahead, the value is unknown. */
+export const CLOCK_SKEW = 2 * MINUTE;
+
+/** An answer bigger than this (JSON) is not kept in /data (12 sources stay
+ * well under STATE_MAX_BYTES); it is asked again after the floor. */
+export const STATE_DATA_MAX_BYTES = 64 * 1024;
+
+export const LICENCE_URL = 'https://data.gov.sg/open-data-licence';
+
+/** The date (Singapore time) of `ms`, YYYY-MM-DD. */
+export const sgtDate = (ms) =>
+  new Date(ms + SGT_OFFSET_MINUTES * MINUTE).toISOString().slice(0, 10);
+
+/**
+ * The attribution notice of the Singapore Open Data Licence v1.0, in its own
+ * words ("Contains information from {dataset} accessed on {date} from {source}
+ * which is made available under the terms of the Singapore Open Data Licence
+ * version 1.0 {URL}"), `date` the Singapore date of the data shown.
+ */
+export function attribution(date) {
+  return {
+    en: `Contains information from the NEA weather and air quality datasets accessed on ${date} from data.gov.sg which is made available under the terms of the Singapore Open Data Licence version 1.0 ${LICENCE_URL}`,
+    fr: `Contient des informations des jeux de données météo et qualité de l’air de la NEA consultés le ${date} sur data.gov.sg, mises à disposition selon les termes de la Singapore Open Data Licence version 1.0 ${LICENCE_URL}`,
+  };
+}

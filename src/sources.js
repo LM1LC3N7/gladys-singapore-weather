@@ -353,6 +353,9 @@ const HEAT_LEVELS = new Map([
   ['high', 'high'],
 ]);
 
+/** NEA WBGT categories: below 31 low, 31 to below 33 moderate, 33 or more high. */
+export const heatLevelOf = (wbgt) => (wbgt >= 33 ? 'high' : wbgt >= 31 ? 'moderate' : 'low');
+
 function heat(data) {
   const record = latest(data.records, (r) => isoTime(r.datetime));
   if (!record || !isObject(record.item.item)) {
@@ -365,11 +368,17 @@ function heat(data) {
     }
     const place = inSingapore(r.location.latitude, r.location.longitude);
     const wbgt = inRange(r.wbgt, 10, 45);
-    const level = HEAT_LEVELS.get(
-      String(r.heatStress ?? '')
-        .trim()
-        .toLowerCase(),
-    );
+    // A category we do not know (a new wording) keeps the station: its level
+    // comes from the WBGT itself, never a silent drop that would let a farther
+    // "Low" station hush the alert.
+    const level =
+      wbgt === undefined
+        ? undefined
+        : (HEAT_LEVELS.get(
+            String(r.heatStress ?? '')
+              .trim()
+              .toLowerCase(),
+          ) ?? heatLevelOf(wbgt));
     if (place && wbgt !== undefined && level) {
       stations.push({
         ...place,

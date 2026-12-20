@@ -12,24 +12,31 @@
 //     Retry-After asks), persisted;
 //   - 5xx, other statuses, an answer that is not the weather service, a
 //     network failure: that source only waits (doubling, 5 min to 6 h);
-//   - 401/403 on a call that carried the API key: the key is refused (see
-//     keyGuard.js) and the source is asked again without it. Without a key,
-//     401/403 is an ordinary failure of that source.
+//   - 401/403 on a call that carried the API key: the key is set aside (see
+//     keyGuard.js) only when both primary routes (temperature, two-hour
+//     forecast) refused it and no route ever accepted it since it is in the
+//     config. Otherwise only that route is "not read": asked again without
+//     the key, its wait doubling from 5 min up to 1 h. Without a key, 401/403
+//     is an ordinary failure of that source.
 //
 // Clocks: decisions on the monotonic clock; the wall clock only for /data.
 // -----------------------------------------------------------------------------
 
 import {
   API_BASE,
+  CLOCK_SKEW,
   FLOOR,
   GAP_WITHOUT_KEY,
   GAP_WITH_KEY,
   GRACE,
+  KEY_PRIMARY_SOURCES,
   PAUSE_MAX,
   PAUSE_MIN,
   SAVE_WAIT,
   SOURCES,
   SOURCE_NAMES,
+  ROUTE_REFUSED_MAX,
+  STATE_DATA_MAX_BYTES,
 } from './constants.js';
 import { NetworkError, getJson } from './http.js';
 import { KeyGuard } from './keyGuard.js';
@@ -65,6 +72,15 @@ export class Refresher {
     this.onUpdate = onUpdate ?? (() => {});
     this.guard = new KeyGuard();
     this.config = { apiKey: null };
+    // No config set yet in this process: the first one (start, restart) is
+    // judged by the fingerprints in /data, never taken for a new key.
+    this.configured = false;
+    // The key being tried (memory only): accepted by a route yet, refused by
+    // which primary routes.
+    this.keyTrial = { key: null, accepted: false, refusedBy: new Set() };
+    // false: the first save of this process failed (see refresh).
+    this.firstSaveSeen = false;
+    this.lastSuccessWall = undefined;
     this.sources = new Map(SOURCE_NAMES.map((name) => [name, this.emptySource()]));
     this.pause = { untilMono: 0, streak: 0 };
     this.failuresInRow = 0;
@@ -91,6 +107,10 @@ export class Refresher {
       dueMono: -Infinity,
       failures: 0,
       lastError: undefined,
+      // A key this route refused without a clear refusal of the key (memory
+      // only): { key, untilMono, streak }, the route goes without it until
+      // `untilMono` (5 min doubling up to 1 h), then tries it again.
+      keyless: undefined,
     };
   }
 
@@ -181,8 +201,13 @@ export class Refresher {
           s.serverDate = entry.serverDate;
           s.fetchedWall = entry.fetchedAt;
           s.fetchedMono = undefined;
-          // A kept answer serves the weather at once: no first round to wait.
-          this.firstRound.delete(name);
+          // A kept answer still fresh serves the weather at once: no first
+          // round to wait. A stale one waits for the round like no answer.
+          const time = s.record.at ?? s.record.issued;
+          const age = entry.serverDate + (wall - entry.fetchedAt) - time;
+          if (age <= SOURCES[name].maxAge && age >= -CLOCK_SKEW) {
+            this.firstRound.delete(name);
+          }
         } catch {
           // An answer kept in /data that no longer parses is dropped.
         }
@@ -234,19 +259,40 @@ export class Refresher {
 
   setConfig(config) {
     const previous = this.config.apiKey;
+    const first = !this.configured;
+    this.configured = true;
     this.config = config;
-    if (config.apiKey !== previous && config.apiKey) {
-      // Another key: always tried, even when its fingerprints coincide.
+    if (config.apiKey !== previous) {
+      this.resetKeyTrial();
+    }
+    if (!first && config.apiKey !== previous && config.apiKey) {
+      // Another key in this process: always tried, even when its
+      // fingerprints coincide. The first config after a start is not
+      // "another key": the fingerprints in /data judge it.
       this.guard.clear();
       this.save();
     }
     this.poke();
   }
 
+  resetKeyTrial() {
+    this.keyTrial = { key: this.config.apiKey ?? null, accepted: false, refusedBy: new Set() };
+    for (const s of this.sources.values()) {
+      s.keyless = undefined;
+    }
+  }
+
   /** The key sent with the next call, or null. */
   keyToSend() {
     const key = this.config.apiKey;
     return key && !this.guard.isRefused(key) ? key : null;
+  }
+
+  /** The key sent to this source, or null (a route that refused it goes without). */
+  keyFor(name, mono = this.monotonic()) {
+    const key = this.keyToSend();
+    const off = this.sources.get(name).keyless;
+    return key && !(off?.key === key && mono < off.untilMono) ? key : null;
   }
 
   get keyRefused() {
@@ -257,6 +303,7 @@ export class Refresher {
   retryKey() {
     if (this.keyRefused) {
       this.guard.clear();
+      this.resetKeyTrial();
       this.save();
       return true;
     }
@@ -359,7 +406,7 @@ export class Refresher {
     // The call time reaches /data before the call (bounded wait).
     s.attemptWall = this.now();
     s.dueMono = this.monotonic() + FLOOR;
-    await Promise.race([
+    const saved = await Promise.race([
       this.save(),
       new Promise((resolve) => {
         const t = this.timers.setTimeout(resolve, SAVE_WAIT);
@@ -369,7 +416,21 @@ export class Refresher {
     if (!this.running || generation !== this.generation) {
       return;
     }
-    const key = this.keyToSend();
+    const firstSave = !this.firstSaveSeen;
+    this.firstSaveSeen = true;
+    if (firstSave && saved === false && this.store) {
+      // /data cannot be written: the call times never reach the disk, so a
+      // restart could not know them. The first call of the process waits
+      // the floor instead (as when /data cannot be read): restarts never ask
+      // faster than every 5 min. Within the process the memory holds.
+      const mono = this.monotonic();
+      for (const other of this.sources.values()) {
+        other.dueMono = Math.max(other.dueMono, mono + FLOOR);
+      }
+      this.logger?.warn?.('State not written to /data: first calls held for 5 min');
+      return;
+    }
+    const key = this.keyFor(name);
     // The gap counts from the moment the call leaves, after the save.
     this.lastCallMono = this.monotonic();
     const controller = new AbortController();
@@ -414,7 +475,7 @@ export class Refresher {
       return { ok: false, limited: true, retryAfterMs, reason: 'HTTP 429 (rate limit)' };
     }
     if ((status === 401 || status === 403) && key) {
-      return { ok: false, keyRefused: key, reason: `HTTP ${status} with the API key` };
+      return { ok: false, keyDenied: key, reason: `HTTP ${status} with the API key` };
     }
     if (status >= 500) {
       return { ok: false, retryAfterMs, reason: `HTTP ${status}` };
@@ -440,7 +501,12 @@ export class Refresher {
       const previous = s.record;
       const serverDate = outcome.serverDate ?? wall;
       s.record = outcome.record;
-      s.data = outcome.data;
+      // A huge answer is not kept in /data: the state file stays far under
+      // its bound (past it, /data is read as corrupt and every source asked).
+      s.data =
+        Buffer.byteLength(JSON.stringify(outcome.data)) <= STATE_DATA_MAX_BYTES
+          ? outcome.data
+          : undefined;
       s.serverDate = serverDate;
       s.fetchedWall = wall;
       s.fetchedMono = mono;
@@ -449,8 +515,13 @@ export class Refresher {
       this.failuresInRow = 0;
       this.pause.streak = 0;
       this.lastSuccessMono = mono;
+      this.lastSuccessWall = wall;
       if (outcome.key) {
+        s.keyless = undefined;
         this.guard.accepted(outcome.key);
+        if (this.keyTrial.key === outcome.key) {
+          this.keyTrial.accepted = true;
+        }
       }
       const isNew = !previous || previous.issued !== outcome.record.issued;
       const age = serverDate - outcome.record.issued;
@@ -462,11 +533,34 @@ export class Refresher {
     }
     s.lastError = outcome.reason;
     this.failuresInRow += 1;
-    if (outcome.keyRefused) {
-      // Asked again without the key, after the usual gap.
-      this.guard.refuse(outcome.keyRefused);
+    if (outcome.keyDenied) {
+      const key = outcome.keyDenied;
+      if (this.keyTrial.key !== key) {
+        this.keyTrial = { key, accepted: false, refusedBy: new Set() };
+      }
+      const trial = this.keyTrial;
+      if (KEY_PRIMARY_SOURCES.includes(name)) {
+        trial.refusedBy.add(name);
+      }
+      if (!trial.accepted && KEY_PRIMARY_SOURCES.every((n) => trial.refusedBy.has(n))) {
+        // A clear refusal: set aside (fingerprints in /data), asked again
+        // without the key after the usual gap.
+        this.guard.refuse(key);
+        s.dueMono = mono;
+        this.logger?.warn?.('data.gov.sg refused the API key: going on without it');
+        return false;
+      }
+      // One route only (or a key accepted elsewhere): not a refusal of the
+      // key. This route is not read, asked again without the key after the
+      // usual gap, and goes without it for 5 min doubling up to 1 h.
+      const streak = Math.min((s.keyless?.key === key ? s.keyless.streak : 0) + 1, 12);
+      s.keyless = {
+        key,
+        streak,
+        untilMono: mono + clamp(FLOOR * 2 ** (streak - 1), FLOOR, ROUTE_REFUSED_MAX),
+      };
       s.dueMono = mono;
-      this.logger?.warn?.('data.gov.sg refused the API key: going on without it');
+      this.logger?.warn?.(`${def.path}: ${outcome.reason} (this route only)`);
       return false;
     }
     if (outcome.limited) {

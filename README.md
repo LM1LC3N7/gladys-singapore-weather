@@ -12,12 +12,17 @@ No account needed; an API key is optional.
 > [Français](docs/fr.md).
 
 Unofficial integration: not affiliated with, nor endorsed by, NEA, GovTech or
-the Government of Singapore. NEA, data.gov.sg and their logos are names and
-marks of the Government of Singapore; none is used as a name or a logo here.
+the Government of Singapore. NEA and its logo are or may be trademarks owned
+by, licensed to or controlled by the National Environment Agency (NEA terms of
+use); data.gov.sg and its logo are or may be trademarks owned by, licensed to
+or controlled by the Singapore Government (data.gov.sg terms of use). None is
+used as a name or a logo here.
 
 **Attribution**: contains information from the NEA weather and air quality
-datasets accessed from data.gov.sg, which is made available under the terms
-of the [Singapore Open Data Licence version 1.0](https://data.gov.sg/open-data-licence).
+datasets accessed on {date} (the date shown in the integration status) from
+data.gov.sg which is made available under the terms of the
+[Singapore Open Data Licence version 1.0](https://data.gov.sg/open-data-licence)
+(https://data.gov.sg/open-data-licence).
 
 ## Development
 

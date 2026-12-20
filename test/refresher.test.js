@@ -8,6 +8,7 @@ import {
   MINUTE,
   PAUSE_MAX,
   SOURCE_NAMES,
+  STATE_MAX_BYTES,
 } from '../src/constants.js';
 import { KeyGuard, fingerprint } from '../src/keyGuard.js';
 import { memoryStore } from '../src/store.js';
@@ -166,8 +167,13 @@ test('401 with the key: refused, asked again without it, never sent again by its
       req.headers['x-api-key'] ? { status: 401, body: { code: 401 } } : live(req);
   }
   await connected(ctx, 60_000);
+  // Refused by both primary routes (temperature, two-hour forecast), never
+  // accepted: set aside.
   const keyed = ctx.fetchImpl.calls.filter((c) => c.headers['x-api-key']);
-  assert.equal(keyed.length, 1);
+  assert.deepEqual(
+    keyed.map((c) => c.path),
+    ['air-temperature', 'two-hr-forecast'],
+  );
   const next = ctx.fetchImpl.calls.slice(1).find((c) => c.path === 'air-temperature');
   assert.ok(next && !next.headers['x-api-key'], 'asked again without the key');
   assert.match(ctx.gladys.fake.connectionStatus.message.en, /refused the API key/);
@@ -175,7 +181,7 @@ test('401 with the key: refused, asked again without it, never sent again by its
   // Saving the config with the same key does not try it again.
   await ctx.gladys.fake.configUpdated({ api_key: KEY });
   await ctx.clock.advance(HOUR);
-  assert.equal(ctx.fetchImpl.calls.filter((c) => c.headers['x-api-key']).length, 1);
+  assert.equal(ctx.fetchImpl.calls.filter((c) => c.headers['x-api-key']).length, 2);
   // Another key is tried at once.
   await ctx.gladys.fake.configUpdated({ api_key: OTHER_KEY });
   await ctx.clock.advance(10 * MINUTE);
@@ -301,4 +307,159 @@ test('old data on arrival (late publication): still never asked twice within 5 m
     gapsOf(times).every((g) => g >= FLOOR - 1),
     gapsOf(times).join(','),
   );
+});
+
+// --- Review r1 -----------------------------------------------------------------
+
+const HERE = { latitude: 1.3521, longitude: 103.8198, language: 'en', units: 'metric' };
+const clone = (v) => JSON.parse(JSON.stringify(v));
+const keyedCalls = (ctx, path) =>
+  ctx.fetchImpl.calls.filter((c) => c.headers['x-api-key'] && (!path || c.path === path));
+
+/** Routes answering 403 to a call with a key (on `paths`, or all). */
+function refuseKey(ctx, paths = Object.keys(ctx.fetchImpl.routes), when = () => true) {
+  for (const path of paths) {
+    const live = ctx.fetchImpl.routes[path];
+    ctx.fetchImpl.routes[path] = (req) =>
+      req.headers['x-api-key'] && when() ? { status: 403, body: { code: 403 } } : live(req);
+  }
+}
+
+test('restart after a refusal: the same key never sent again (fingerprints), another tried', async () => {
+  const first = makeApp({ config: { api_key: KEY } });
+  refuseKey(first);
+  await connected(first, 60_000);
+  await first.app.stop();
+  assert.equal(keyedCalls(first).length, 2);
+  const saved = clone(first.store.value);
+  assert.ok(saved.key.refused);
+  // Restarted 6 min later, and again after more than an hour: same key.
+  for (const delay of [6 * MINUTE, HOUR + 6 * MINUTE]) {
+    const again = makeApp({ config: { api_key: KEY }, state: clone(saved), start: START + delay });
+    await connected(again, 10 * MINUTE);
+    await again.app.stop();
+    assert.ok(again.fetchImpl.calls.length > 0);
+    assert.equal(keyedCalls(again).length, 0, 'the refused key is not sent after a restart');
+    assert.match(again.gladys.fake.connectionStatus.message.en, /refused the API key/);
+  }
+  // Another key in the config after the restart: tried.
+  const other = makeApp({
+    config: { api_key: OTHER_KEY },
+    state: clone(saved),
+    start: START + 6 * MINUTE,
+  });
+  await connected(other, 10 * MINUTE);
+  await other.app.stop();
+  assert.ok(keyedCalls(other).length > 0);
+  assert.ok(keyedCalls(other).every((c) => c.headers['x-api-key'] === OTHER_KEY));
+});
+
+test('403 on one secondary route, the key accepted elsewhere: that route only, key kept', async (t) => {
+  const ctx = makeApp({ config: { api_key: KEY } });
+  t.after(() => ctx.app.stop());
+  refuseKey(ctx, ['weather?api=wbgt']);
+  await connected(ctx, 60_000);
+  assert.equal(ctx.store.value.key.refused, null);
+  assert.match(ctx.gladys.fake.connectionStatus.message.en, /^Contains information/);
+  const others = ctx.fetchImpl.calls.filter((c) => c.path !== 'weather?api=wbgt');
+  assert.ok(others.every((c) => c.headers['x-api-key'] === KEY));
+  // The route is asked again without the key at once.
+  const wbgt = ctx.fetchImpl.calls.filter((c) => c.path === 'weather?api=wbgt');
+  assert.equal(wbgt.length, 2);
+  assert.ok(wbgt[0].headers['x-api-key'] && !wbgt[1].headers['x-api-key']);
+  // Then the key is tried again on it 5 min doubling up to 1 h later.
+  await ctx.clock.advance(3 * HOUR);
+  const tries = keyedCalls(ctx, 'weather?api=wbgt').map((c) => c.at);
+  assert.ok(tries.length >= 3 && tries.length <= 7, String(tries.length));
+  const gaps = gapsOf(tries.map((at) => ({ at })));
+  // Growing (the route keeps its own 15-min rhythm in between).
+  assert.ok(gaps.at(-1) > 2 * gaps[0], gaps.join(','));
+  assert.ok(
+    gaps.every((g) => g >= FLOOR - 1 && g <= HOUR + 20 * MINUTE),
+    gaps.join(','),
+  );
+  assert.equal(ctx.store.value.key.refused, null);
+  assert.ok(keyedCalls(ctx, 'air-temperature').length > 20);
+});
+
+test('403 on the first route, 200 with the key on the others: the key is kept', async (t) => {
+  const ctx = makeApp({ config: { api_key: KEY } });
+  t.after(() => ctx.app.stop());
+  refuseKey(ctx, ['air-temperature']);
+  await connected(ctx, 60_000);
+  assert.equal(ctx.store.value.key.refused, null);
+  assert.ok(keyedCalls(ctx, 'two-hr-forecast').length > 0);
+  const temps = ctx.fetchImpl.calls.filter((c) => c.path === 'air-temperature');
+  assert.ok(temps[0].headers['x-api-key'] && !temps[1].headers['x-api-key']);
+  assert.equal((await ctx.gladys.fake.weatherGet(HERE)).success, true);
+  assert.match(ctx.gladys.fake.connectionStatus.message.en, /^Contains information/);
+});
+
+test('both primary routes refuse a key they accepted before: not a refusal', async (t) => {
+  const ctx = makeApp({ config: { api_key: KEY } });
+  t.after(() => ctx.app.stop());
+  let refuse = false;
+  refuseKey(ctx, ['air-temperature', 'two-hr-forecast'], () => refuse);
+  await connected(ctx, 60_000);
+  refuse = true;
+  await ctx.clock.advance(HOUR);
+  assert.ok(ctx.fetchImpl.calls.some((c) => c.path === 'two-hr-forecast' && c.at > START + MINUTE));
+  assert.equal(ctx.store.value.key.refused, null);
+  assert.ok(keyedCalls(ctx, 'relative-humidity').length > 3);
+});
+
+test('restart with /data 40 min old: the weather waits for the first round', async (t) => {
+  const first = makeApp();
+  await connected(first);
+  await first.app.stop();
+  const later = makeApp({ state: clone(first.store.value), start: START + 31_000 + 40 * MINUTE });
+  t.after(() => later.app.stop());
+  // The first temperature answer takes 3 s to come.
+  const live = later.fetchImpl.routes['air-temperature'];
+  later.fetchImpl.routes['air-temperature'] = (req) =>
+    new Promise((resolve) => later.clock.timers.setTimeout(() => resolve(live(req)), 3000));
+  await later.gladys.connect();
+  await later.clock.advance(100);
+  const pending = later.gladys.fake.weatherGet(HERE);
+  await later.clock.advance(10_000);
+  const w = await pending;
+  assert.equal(w.success, true, JSON.stringify(w.error));
+});
+
+test('/data not writable: restarts never ask faster than every 5 min', async () => {
+  const unwritable = () => {
+    const base = memoryStore();
+    return { load: base.load, save: async () => false, close() {} };
+  };
+  let calls = 0;
+  // Six restarts, 40 s apart.
+  for (let i = 0; i < 6; i += 1) {
+    const ctx = makeApp({ store: unwritable(), start: START + i * 40_000 });
+    await connected(ctx, 30_000);
+    await ctx.app.stop();
+    calls += ctx.fetchImpl.calls.length;
+  }
+  assert.equal(calls, 0);
+  const ctx = makeApp({ store: unwritable() });
+  await connected(ctx, FLOOR + 30_000);
+  await ctx.app.stop();
+  assert.equal(ctx.fetchImpl.count('air-temperature'), 1);
+});
+
+test('huge answers are not kept in /data: the state file stays under its bound', async (t) => {
+  const ctx = makeApp();
+  t.after(() => ctx.app.stop());
+  for (const path of Object.keys(ctx.fetchImpl.routes)) {
+    const live = ctx.fetchImpl.routes[path];
+    ctx.fetchImpl.routes[path] = (req) => {
+      const body = live(req);
+      return { ...body, data: { ...body.data, note: 'x'.repeat(300 * 1024) } };
+    };
+  }
+  await connected(ctx);
+  const size = Buffer.byteLength(JSON.stringify(ctx.store.value));
+  assert.ok(size < STATE_MAX_BYTES / 4, String(size));
+  assert.equal(ctx.store.value.sources.temperature.data, null);
+  assert.ok(ctx.store.value.sources.temperature.attemptAt >= START);
+  assert.equal((await ctx.gladys.fake.weatherGet(HERE)).success, true);
 });

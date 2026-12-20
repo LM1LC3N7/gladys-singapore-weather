@@ -8,7 +8,7 @@
 // never used.
 // -----------------------------------------------------------------------------
 
-import { SOURCES } from './constants.js';
+import { CLOCK_SKEW, SOURCES } from './constants.js';
 import { nearest, regionOf } from './geo.js';
 
 /**
@@ -26,7 +26,8 @@ export function buildSnapshot(entries, house) {
       return false;
     }
     const age = entry.serverAt() - time;
-    return age <= SOURCES[name].maxAge && age >= -SOURCES[name].maxAge;
+    // Ahead of the server clock by more than a skew: not a reading of now.
+    return age <= SOURCES[name].maxAge && age >= -CLOCK_SKEW;
   };
 
   // Station readings: the nearest station that has a value in the last reading.
