@@ -138,3 +138,7 @@
 
 - [ ] Lightning (`weather?api=lightning`) as an alert or a widget row.
 - [ ] PUB flood alerts, if an open API exists.
+
+## Next patch
+
+Next patch: r2 minors (revoked key set aside and shown in status, key typed mid-run, 5 surviving mutants, WBGT over API category, {date} in docs, keep Singapore in widget caption).
